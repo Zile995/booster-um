@@ -39,6 +39,7 @@ booster-um config file is located at `/etc/booster-um.yaml`. It is empty by defa
      # splash:
      # cmdline:
      # fallback_cmdline:
+     sign_uki: true
      initramfs: [default]
      booster_config: |
        compression: zstd
@@ -80,7 +81,7 @@ cmdline: >
 fallback_cmdline: "root=LABEL=arch_root rw"
 ```
 
-* `sign_uki` manages the UKI signing. If enabled, `sbctl` (or `sbsign`), will sign generated UKI files. If not specified, it defaults to `true`.
+* `sign_uki` manages the global default for UKI signing across all kernels. If enabled, `sbctl` (or `sbsign`), will sign generated UKI files. If not specified, it defaults to `true`.
 
 * `sbsign` delegates UKI signing directly to `ukify`, using the signing tool and keys configured in `/etc/systemd/ukify.conf`. When enabled, `booster-um` allows `ukify` to sign the binary during the build process and skips external signing via `sbctl`. If not specified, its value defaults to `false`.
 
@@ -142,6 +143,7 @@ Also, you can write kernel parameters in multiple lines inside the cmdline files
        rw
        quiet
      fallback_cmdline: "root=LABEL=arch_root rw"
+     sign_uki: true
      initramfs: [default]
      booster_config: |
        compression: zstd
@@ -193,6 +195,8 @@ Also, you can write kernel parameters in multiple lines inside the cmdline files
       * `/etc/kernel/cmdline` 
       
         If cmdline doesn't exist neither in the config file nor in the mentioned files, booster-um will try to use the current cmdline from `/proc/cmdline`.
+
+    * `sign_uki` controls whether UKI signing is enabled for the **specified** kernel (`kernel_config.<pkgbase>.sign_uki`). When set to `false`, `booster-um` skips signing for that kernel in both `ukify` (`sbsign`) and `sbctl` steps, even if global `sign_uki` is enabled. If not specified, it inherits the global `sign_uki` behavior (defaults to `true`).
 
     * `initramfs` provides initramfs type configuration for **specified** kernel. Here you can specify up to two types, `default` and `fallback`. If not defined, the `default_initramfs` will be used.
 

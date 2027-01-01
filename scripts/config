@@ -266,6 +266,15 @@ _cmdline_per_kernel() {
   _is_enabled_parameter "kernel_config.cmdline_per_kernel"; cmdline_per_kernel=$?; return "$cmdline_per_kernel"
 }
 
+# Checks if the booster-um should sign kernel
+_should_sign_kernel_uki() {
+  local pkgbase="$1"
+  if ! _is_config_valid || ! _has_config_parameter ".kernel_config.${pkgbase}" "sign_uki"; then
+    return 0
+  fi
+  _is_enabled_parameter "kernel_config.${pkgbase}.sign_uki"
+}
+
 # Returns the pkgbase booster config
 _get_booster_config() {
   local pkgbase="$1"

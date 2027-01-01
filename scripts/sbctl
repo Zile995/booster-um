@@ -11,15 +11,17 @@ fi
 
 # Checks if the file is in the sbctl database
 _in_db() {
-  sbctl list-files --json | yq -r '.[].file' | grep -qw "$1"
+  grep -Fxq -- "$1" < <(sbctl list-files --json | yq -r '.[].file')
 }
 
 # Signs the UKI file
 _sign_uki() {
   local uki="$1"
+  local pkgbase="$2"
+
   # Return if sbsign is used or if the sbctl is not installed.
   # Also return if the UKI should not be signed
-  if _is_sbsign_enabled || ! _command_exists sbctl || ! _should_sign_uki; then return; fi
+  if _is_sbsign_enabled || ! _command_exists sbctl || ! _should_sign_uki || ! _should_sign_kernel_uki "$pkgbase"; then return 0; fi
 
   # Sbctl hook should sign the UKI file if it already exists in database
   if [[ $ALWAYS_SIGN -eq 1 ]] && _in_db "$uki"; then return; fi

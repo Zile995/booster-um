@@ -111,7 +111,7 @@ When specific parameters are omitted or left undefined in the `/etc/booster-um.y
 
 | Parameter | Node / Context | Default / Unspecified Value / Fallback Behavior | Explanation |
 | :--- | :--- | :--- | :--- |
-| `sign_uki` | First level | `true` | Manages UKI signing. |
+| `sign_uki` | First level | `true` | Manages the global default for UKI signing across all kernels. |
 | `sbsign` | First level | `false` | Delegates UKI signing to `ukify`. |
 | `colors` | First level | `true` | Colors terminal output. |
 | `efistub` | First level | `false` | Manages EFI entries. |
@@ -128,11 +128,12 @@ When specific parameters are omitted or left undefined in the `/etc/booster-um.y
 | `cmdline_per_kernel` | `kernel_config` | `false` | Enables setting a custom cmdline for each kernel. |
 | `share_default_cmdline` | `kernel_config` | `false` | Shares default command line with kernel packages. |
 | `default_initramfs` | `kernel_config` | `[default, fallback]` | Initramfs types configuration for all unspecified kernels. |
-| `excluded_kernels` | `kernel_config` | *Empty* (no kernels excluded) | list of kernel pkgbase names or glob patterns (e.g. `linux-cachyos-eac`, `*-hardened`) to skip during UKI generation |
+| `excluded_kernels` | `kernel_config` | *Empty* (no kernels excluded) | List of kernel pkgbase names or glob patterns (e.g. `linux-cachyos-eac`, `*-hardened`) to skip during UKI generation. |
 | `default_splash` | `kernel_config` | `/usr/share/systemd/bootctl/splash-arch.bmp` | Default splash picture for all kernels. |
 | `splash` | `$pkgbase` | Inherits `default_splash` value | Splash picture configuration for an individual kernel. |
 | `cmdline` | `$pkgbase` | If **unspecified**: Global `cmdline` &rarr; `/etc/kernel/$pkgbase-cmdline` &rarr; `/etc/kernel/cmdline` &rarr; Current command line `/proc/cmdline` | Command line configuration for an individual kernel. |
 | `fallback_cmdline` | `$pkgbase` | If **unspecified**: `$pkgbase cmdline` &rarr; Global `fallback_cmdline` &rarr; Global `cmdline` &rarr; Per-kernel files (`/etc/kernel/$pkgbase-cmdline-fallback` &rarr; `/etc/kernel/$pkgbase-cmdline` &rarr; `/etc/kernel/cmdline-fallback` &rarr; `/etc/kernel/cmdline`) &rarr; Current command line `/proc/cmdline` | Fallback command line configuration for an individual kernel. |
+| `sign_uki` | `$pkgbase` | `true` | Controls whether UKI signing is enabled for the **specified** kernel. |
 | `initramfs` | `$pkgbase` | Inherits `default_initramfs` value | Initramfs type configuration for an individual kernel. |
 | `os_name` | `efistub_config` | Value of `NAME` from `/etc/os-release` (e.g., `Arch Linux`) | Custom OS display name prefix for EFI boot entry labels. |
 | `append_entries` | `efistub_config` | `true` | Adds newly created EFI entries to the end of the boot order. |

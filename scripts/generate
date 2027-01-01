@@ -194,7 +194,7 @@ _generate_uki() {
     )
 
     # Do not sign the UKI if signing is disabled
-    if ! _should_sign_uki || ! _is_sbsign_enabled; then
+    if ! _should_sign_uki || ! _is_sbsign_enabled || ! _should_sign_kernel_uki "$pkgbase"; then
       ukify_args+=(
         "--secureboot-private-key="
         "--secureboot-certificate="
@@ -210,7 +210,7 @@ _generate_uki() {
     fi
 
     # 2. Sign the UKI by sbctl if needed
-    if ! _sign_uki "$UKI"; then
+    if ! _sign_uki "$UKI" "$pkgbase"; then
       $_msg_error "Unable to sign ${R}${UKI}${NC} using sbctl..."
       overall_failed=1
       continue

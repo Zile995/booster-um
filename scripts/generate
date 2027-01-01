@@ -111,6 +111,13 @@ _generate_uki() {
   UNAME="$2"
 
   _print_divider
+  # Skip UKI for excluded kernel and remove other leftovers
+  if _is_kernel_excluded "$pkgbase"; then
+    $_msg_h2_warn "Skipping UKI for ${Y}${pkgbase}${NC} (excluded)..."
+    _remove_leftovers "$pkgbase"
+    return
+  fi
+
   $_msg_h2_info "Generating UKI for ${G}${pkgbase} ($UNAME)${NC}..."
 
   # vmlinuz path
@@ -306,11 +313,18 @@ _regenerate_all() {
 # Generates UKI files on pacman update
 _generate_on_update() {
   local -a sorted_pkgbases=("$@")
+  local pkgbase booster_config
 
   for pkgbase in "${sorted_pkgbases[@]}"; do
-    # Genearate UKI file for updated kernel
-    if _generate_fallback_initramfs "$pkgbase" "${kernels[$pkgbase]}"; then
-      _generate_uki "$pkgbase" "${kernels[$pkgbase]}"
+    booster_config="$(_get_booster_config "$pkgbase")"
+
+    if [[ -z "$booster_config" ]]; then
+      $_msg_h2_info "Generating initramfs for ${G}${pkgbase}${NC}..."
+      _generate_fallback_initramfs "$pkgbase" "${kernels[$pkgbase]}"
+    else
+      _generate_initramfs "$pkgbase" "${kernels[$pkgbase]}"
     fi
+
+    _generate_uki "$pkgbase" "${kernels[$pkgbase]}"
   done
 }

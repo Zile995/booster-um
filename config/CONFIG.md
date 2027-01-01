@@ -33,6 +33,7 @@ booster-um config file is located at `/etc/booster-um.yaml`. It is empty by defa
    cmdline_per_kernel: false
    share_default_cmdline: false
    default_initramfs: [default, fallback]
+   excluded_kernels: ['linux-cachyos-eac', '*-hardened']
    default_splash: /usr/share/systemd/bootctl/splash-arch.bmp
    linux:
      # splash:
@@ -96,8 +97,11 @@ fallback_cmdline: "root=LABEL=arch_root rw"
 * `enable_splash` is an option that enables splash screen. If you want to disable splash for **all specified or unspecified** kernels under `kernel_config` node, set it to `false`. By default this option is enabled and `/usr/share/systemd/bootctl/splash-arch.bmp` splash will be used (you can change it with `default_splash` option under `kernel_config` node).
 
 * `remove_leftovers` manages the removal of leftovers when generating the UKI files. Besides the vmlinuz and booster files: EFI entries, fallback images and kernel cmdlines are also treated as leftovers. They will be checked if `efistub`, `cmdline_per_kernel` or `generate_fallback` options are changed. If enabled, leftovers will always be removed after generating UKI files. Leftovers will always be removed if you manually delete the UKI for the specified kernel, or all installed kernels (`booster-um -r <package>` or `booster-um -R`/`booster-um -C`). If not specified, it defaults to `true`.
+    > **Note**: Kernels listed in `excluded_kernels` are skipped during UKI generation and keep their `/boot` initramfs images unless cleanup conditions trigger or a forced removal occurs (`booster-um -r <package>`, `booster-um -R`, `booster-um -C`).
 
-* `generate_fallback` manages the creation of `fallback` (universal) UKI files. The fallback images will only be generated if `universal` flag is enabled in the `/etc/booster.yaml` config, so the main `/etc/booster.yaml` config file is respected. If not specified, it defaults to `false`.
+* `generate_fallback` controls whether fallback UKI files (`*-fallback.efi`) are generated during builds and retained during cleanup. If not specified, it defaults to `false`.
+
+    > **Note**: When `universal: true` is set in `/etc/booster.yaml` or under the per-kernel `booster_config`, it takes precedence as a forced override and keeps fallback UKI generation and retention enabled even if `generate_fallback` is set to `false`. So, booster-um will not create default, but only fallback images. Otherwise, `booster-um` follows `generate_fallback` and per-kernel configuration (`default_initramfs` or `initramfs` arrays), so `universal: false` (or omitting the flag) in `/etc/booster.yaml` does not disable fallback generation on its own.
 
 * `append_machine_id` appends the system machine ID (`/etc/machine-id`) to the generated UKI filename (e.g., `/EFI/Linux/<os_id>-<kernel_package>-<machine_id>[-fallback]`). This can be particularly useful when dual-booting two installations of the same distribution on a shared ESP to prevent file collisions. If not specified, it defaults to `false`.
     > **Note**: If you enabled this options, booster-um will not delete UKI files **with old names**, even if `remove_leftovers` is enabled. You will have to remove the EFI entry and UKI files from the ESP and the sbctl database manually.
@@ -130,6 +134,7 @@ Also, you can write kernel parameters in multiple lines inside the cmdline files
    cmdline_per_kernel: false
    share_default_cmdline: false
    default_initramfs: [default, fallback]
+   excluded_kernels: ['linux-cachyos-eac', '*-hardened']
    default_splash: /path/to/splash.bmp
    linux: 
      cmdline: >
@@ -158,6 +163,8 @@ Also, you can write kernel parameters in multiple lines inside the cmdline files
 
   * `default_initramfs` array provides initramfs type configuration for all other unspecified kernels. You can specify up to two types, `default` and `fallback`. If not defined, its values ​​will be `default` and `fallback`.
     > **Note**: If you specified `fallback` type, you must enable `generate_fallback`, otherwise it will generate `default` images only. If you enabled `universal` parameter inside the booster config file (`/etc/booster.yaml`), booster-um will only create `fallback` images.
+
+  * `excluded_kernels` is a list of kernel `pkgbase` names or glob patterns (e.g. `linux-cachyos-eac`, `*-hardened`) to skip during UKI generation. During normal runs, `booster-um` skips building UKIs for matching kernels and avoids deleting their `/boot` initramfs images unless fallback is disabled or the relevant `initramfs` / `booster_config` settings change. Manual or hook-driven removal (`booster-um -r <package>`, `booster-um -R`, `booster-um -C`) still purges their UKIs, EFI entries, `sbctl` records, cmdlines, and `/boot` leftovers. If not specified, it defaults to empty (no kernels excluded).
  
   * `default_splash` a picture to display during boot. This is the default splash for all kernels. The argument is a path to a **BMP** file. The default `/usr/share/systemd/bootctl/splash-arch.bmp` picture will be used if this path is invalid, or not specified. To disable splash screen for all **unspecified pkgbases** under `kernel_config` node, simply set this option to `false` or leave it blank, for example:
     ```YAML

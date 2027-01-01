@@ -23,70 +23,124 @@ _remove_cmdline() {
   done
 }
 
+
 # Removes the leftovers from /boot
 _remove_boot_leftovers() {
+  local force_all=0
+  if [[ "${1:-}" == "--force" ]]; then
+    force_all=1
+    shift
+  fi
+
   local -a pkgbases=("$@")
 
   # Remove failed booster images
   rm -f /boot/.booster-*.img*
 
-  if ! _should_remove_leftovers; then return; fi
+  if ! _should_remove_leftovers; then
+    return 0
+  fi
 
-  for pkgbase in "${pkgbases[@]}"; do 
-    $_msg_warn "Removing ${Y}${pkgbase}${NC} leftovers from /boot..."
-    # Remove leftovers from /boot dir
-    rm -f /boot/vmlinuz-"${pkgbase}"
-    rm -f /boot/booster-"${pkgbase}"{-fallback.img,.img}
+  local pkgbase fallback_img default_img
+  for pkgbase in "${pkgbases[@]}"; do
+    fallback_img="/boot/booster-${pkgbase}-fallback.img"
+    default_img="/boot/booster-${pkgbase}.img"
+
+    if (( force_all )) || ! _is_kernel_excluded "$pkgbase"; then
+      $_msg_warn "Removing ${Y}${pkgbase}${NC} leftovers from /boot..."
+      rm -f "/boot/vmlinuz-${pkgbase}" "$fallback_img" "$default_img"
+      continue
+    fi
+
+    # Excluded kernel: only touch initramfs when config is changed
+    if [[ "${booster_config:-}" != *"universal: true"* ]] &&
+        { ! _should_generate_fallback || ! _has_fallback_initramfs "$pkgbase"; }; then
+      if [[ -e "$fallback_img" ]]; then
+        $_msg_warn "Removing fallback initramfs ${Y}${fallback_img}${NC}..."
+        rm -f "$fallback_img"
+      fi
+    fi
+
+    if ! _has_default_initramfs "$pkgbase"; then
+      initramfs="/boot/booster-${pkgbase}.img"
+      if [[ -e "$initramfs" ]]; then
+        $_msg_warn "Removing default initramfs ${Y}${initramfs}${NC}..."
+        rm -f "$initramfs"
+      fi
+    fi
   done
 }
 
 # Removes other leftovers (efi entries, cmdlines, fallback images)
 _remove_other_leftovers() {
   local pkgbase="$1"
-  local os_id uki fallback_uki booster_config
+  local uki fallback_uki booster_config
+  local -A removed=()
 
   uki="$(_get_uki_file_path "$pkgbase").efi"
   fallback_uki="${uki%.efi}-fallback.efi"
+
+  # Shared helper to delete a UKI artifact once and record that it was removed
+  _delete_uki() {
+    local file="$1"
+    local purge_meta="${2:-0}"
+
+    if (( purge_meta )); then
+      _remove_from_db "$file"
+      _remove_efi_entry "$file"
+    fi
+
+    [[ -f $file ]] || return 0
+
+    if (( ! purge_meta )); then
+      _remove_from_db "$file"
+      _remove_efi_entry "$file"
+    fi
+
+    $_msg_warn "Removing ${Y}${file}${NC} file..."
+    rm -f "$file"
+    removed["$file"]=1
+  }
+
+  # Excluded kernels are purged completely from ESP, DB, EFI entries, and cmdline
+  if _is_kernel_excluded "$pkgbase"; then
+    _delete_uki "$uki" 1
+    _delete_uki "$fallback_uki" 1
+    _remove_cmdline "$pkgbase"
+    return 0
+  fi
+
   booster_config="$(_get_booster_config "$pkgbase")"
 
-  # Remove fallback UKI files in ESP if fallback generation is not enabled
-  if [[ ! $booster_config =~ "universal: true" ]] && \
-    ! _should_generate_fallback && [[ -f $fallback_uki ]]; then
-      _remove_from_db "$fallback_uki"
-      _remove_efi_entry "$fallback_uki"
-      $_msg_warn "Removing ${Y}${fallback_uki}${NC} file..."
-      rm -f "$fallback_uki" && local fallback_removed=1
+  # universal: true always protects fallback_uki; otherwise remove it if
+  # fallback generation is disabled or the kernel has no fallback initramfs
+  if [[ $booster_config != *"universal: true"* ]] &&
+     { ! _should_generate_fallback || ! _has_fallback_initramfs "$pkgbase"; }; then
+    _delete_uki "$fallback_uki"
   fi
 
-  if ! _has_default_initramfs "$pkgbase" && [[ -f $uki ]]; then
-    _remove_from_db "$uki"
-    _remove_efi_entry "$uki"
-    $_msg_warn "Removing ${Y}${uki}${NC} file..."
-    rm -f "$uki" && local default_removed=1
+  # Remove default UKI if no default initramfs is configured
+  if ! _has_default_initramfs "$pkgbase"; then
+    _delete_uki "$uki"
   fi
 
-  if ! _has_fallback_initramfs "$pkgbase" && [[ -f $fallback_uki && -z $fallback_removed ]]; then
-    _remove_from_db "$fallback_uki"
-    _remove_efi_entry "$fallback_uki"
-    $_msg_warn "Removing ${Y}${fallback_uki}${NC} file..."
-    rm -f "$fallback_uki" && local fallback_removed=1
-  fi
-
-  # Remove efi entry if efistub is not enabled
+  # Clean up remaining EFI entries if EFISTUB is disabled
   if ! _should_create_efi_entry; then
-    [[ -z $default_removed ]] && _remove_efi_entry "$uki"
-    [[ -z $fallback_removed ]] && _remove_efi_entry "$fallback_uki"
+    for file in "$uki" "$fallback_uki"; do
+      [[ -v removed[$file] ]] || _remove_efi_entry "$file"
+    done
   fi
 
-  # Remove the pkgbase cmdline if cmdline per kernel is not enabled
+  # Clean up per-kernel cmdline if disabled
   if ! _cmdline_per_kernel; then
     _remove_cmdline "$pkgbase"
   fi
 
-  # Remove uki from the sbctl database if sbsign is enabled
+  # Clean up sbctl DB entries
   if _is_sbsign_enabled || ! _should_sign_uki; then
-    _remove_from_db "$uki"
-    _remove_from_db "$fallback_uki"
+    for file in "$uki" "$fallback_uki"; do
+      [[ -v removed[$file] ]] || _remove_from_db "$file"
+    done
   fi
 }
 
@@ -146,7 +200,7 @@ _cleanup() {
 
 # Removes UKI file for specified kernels
 _remove_uki() {
-  local -a input_pkgbases
+  local -a input_pkgbases=()
   readarray -t input_pkgbases < <(printf '%s\n' "$@" | sort -u)
 
   local fail_count=0
@@ -163,7 +217,7 @@ _remove_uki() {
     $_msg_h2_warn "Removing UKI for ${G}${pkgbase} (${kernels[$pkgbase]})${NC}..."
 
     # Remove leftovers from /boot dir
-    _remove_boot_leftovers "$pkgbase"
+    _remove_boot_leftovers --force "$pkgbase"
 
     local os_id uki_name
     os_id="$(_get_os_id)"
@@ -176,6 +230,7 @@ _remove_uki() {
     fi
 
     # Store all UKI files in array
+    local -a uki_files=()
     readarray -t uki_files < <(find "${EFI_DIR}" \
       -type f \
       -name "${uki_name}.efi" -o \

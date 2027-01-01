@@ -8,6 +8,9 @@ declare -g CONFIG_VALID=0
 # Array with initramfs configs
 declare -A initramfs_config
 
+# Array with excluded kernels
+declare -a excluded_kernels=()
+
 # Configs
 readonly CONFIG=/etc/booster-um.yaml
 readonly BOOSTER_CONFIG=/etc/booster.yaml
@@ -27,6 +30,9 @@ _init_config() {
   else
     CONFIG_VALID=0
   fi
+
+  # Set excluded kernels
+  _set_excluded_kernels
   
   # Set colors
   # shellcheck disable=SC2034
@@ -118,15 +124,16 @@ _should_enable_splash() {
 }
 
 # Checks if the booster-um should always generate a fallback UKI
-# The booster-um config has higher priority and overrides main booster configuration
+# The booster config has higher priority and overrides booster-um configuration
 _should_generate_fallback() {
-  [[ -z $generate_fallback ]] || return "$generate_fallback"
-  if _is_config_valid && _has_config_parameter "." "generate_fallback"; then
-    _is_enabled_parameter "generate_fallback"
+  [[ -z ${generate_fallback:-} ]] || return "$generate_fallback"
+  if _is_universal; then
+    generate_fallback=0
+  elif _is_config_valid && _has_config_parameter "." "generate_fallback"; then
+    _is_enabled_parameter "generate_fallback"; generate_fallback=$?
   else
-    _is_universal
+    generate_fallback=1
   fi
-  generate_fallback=$?
   return "$generate_fallback"
 }
 
@@ -297,6 +304,38 @@ _has_fallback_initramfs() {
   # The key should be the pkgbase
   local key="$1"
   [[ "${initramfs_config[$key]}" =~ "fallback" ]]
+}
+
+# Set an array of excluded kernels
+_set_excluded_kernels() {
+  # If the config file is not valid, return
+  if ! _is_config_valid; then return; fi
+
+  # shellcheck disable=SC2034
+  readarray -t excluded_kernels < <(yq ".kernel_config.excluded_kernels[]" "$CONFIG")
+}
+
+# Checks if kernel is excluded
+_is_kernel_excluded() {
+  local pkgbase="$1"
+  local pattern
+
+  # Bail out early if no kernel pkgbase was provided.
+  [[ -n "$pkgbase" ]] || return 1
+
+  # Match pkgbase against each configured exclusion pattern (supports globs).
+  for pattern in "${excluded_kernels[@]}"; do
+    # Skip empty entries.
+    [[ -n "$pattern" ]] || continue
+
+    # shellcheck disable=SC2254
+    case "$pkgbase" in
+      $pattern) return 0 ;;
+    esac
+  done
+
+  # No exclusion rule matched this kernel.
+  return 1
 }
 
 # Gets the default initramfs types
